@@ -1,1 +1,1 @@
-module.exports = 'legit';
+module.exports = 'kod z PR z forka (replika)';
