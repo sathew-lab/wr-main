@@ -1,0 +1,26 @@
+name: Release @sathew-lab/replika-b
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        required: false
+        default: 'true'
+      ref:
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_release-package.yml
+    with:
+      package: '@sathew-lab/replika-b'
+      dir: 'packages/pkg'
+      ref: ${{ inputs.ref }}

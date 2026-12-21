@@ -1,0 +1,6 @@
+{
+  "name": "@sathew-lab/replika-b",
+  "version": "0.0.1",
+  "main": "index.js",
+  "scripts": { "build": "echo build" }
+}

@@ -1,0 +1,39 @@
+name: Release Package (template)
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      dir:
+        type: string
+        required: true
+      ref:
+        type: string
+        default: ''
+
+jobs:
+  publish:
+    environment: npm-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Build
+        working-directory: ${{ inputs.dir }}
+        run: npm run build
+      - name: Publish to npm (replika: tylko pack, bez publikacji)
+        working-directory: ${{ inputs.dir }}
+        run: |
+          git log -1 --format='DOWOD publikowany commit %H %s'
+          echo "DOWOD index.js: $(cat index.js)"
+          npm pack --dry-run

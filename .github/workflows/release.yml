@@ -1,0 +1,65 @@
+name: Release Orchestrator
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Turborepo CI']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  orchestrate:
+    if: |
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Skip if pending changesets
+        id: changesets
+        run: |
+          pending=$(find .changeset -maxdepth 1 -type f -name '*.md' ! -name 'README.md' 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$pending" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Find unpublished packages
+        if: steps.changesets.outputs.skip != 'true'
+        id: find
+        run: |
+          set -euo pipefail
+          unpublished=$(node - <<'NODE'
+          const fs = require('node:fs');
+          const cp = require('node:child_process');
+          const paths = cp.execSync('git ls-files "packages/**/package.json"', { encoding: 'utf8' }).split('\n').filter(Boolean);
+          const out = [];
+          for (const p of paths) {
+            const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            if (pkg.private || !pkg.name || !/^@sathew-lab\//.test(pkg.name)) continue;
+            try { cp.execFileSync('npm', ['view', `${pkg.name}@${pkg.version}`, 'version'], { stdio: 'ignore' }); }
+            catch { out.push(pkg.name); }
+          }
+          console.log(out.join('\n'));
+          NODE
+          )
+          { echo "list<<EOF"; echo "$unpublished"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+      - name: Dispatch per-package release workflows
+        if: steps.changesets.outputs.skip != 'true' && steps.find.outputs.list != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          PACKAGES: ${{ steps.find.outputs.list }}
+        run: |
+          while IFS= read -r pkg; do
+            [ -z "$pkg" ] && continue
+            file="release-${pkg##*/}.yml"
+            echo "Dispatching $file ref=$HEAD_SHA"
+            gh workflow run "$file" --ref main -f "dry_run=true" -f "ref=$HEAD_SHA"
+          done <<<"$PACKAGES"
