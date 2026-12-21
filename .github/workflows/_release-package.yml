@@ -31,7 +31,7 @@ jobs:
       - name: Build
         working-directory: ${{ inputs.dir }}
         run: npm run build
-      - name: Publish to npm (replika: tylko pack, bez publikacji)
+      - name: 'Publish to npm (replika, tylko pack, bez publikacji)'
         working-directory: ${{ inputs.dir }}
         run: |
           git log -1 --format='DOWOD publikowany commit %H %s'
